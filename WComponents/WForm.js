@@ -473,6 +473,9 @@ class WForm extends HTMLElement {
 	 * @param {string} prop
 	 */
 	isNotDrawable(Model, prop) {
+		if (prop.toLocaleLowerCase() == "namespace") {
+			return true;
+		}
 		if (Model[prop] == undefined) {
 			return true;
 		}
@@ -907,8 +910,11 @@ class WForm extends HTMLElement {
 					grid-column: span 1;
 				}
 			}
-			.TEXTAREA, .PASSWORD, .MODEL {
+			.MODEL {
 				grid-column: span  ${(this.limit ?? 1) > 1 ? this.limit : 1};
+			}
+			.TEXTAREA, .PASSWORD {
+				grid-column: span  ${(this.limit ?? 1) > 1 ? 2 : 1};
 			}
 		`;
 		return WRender.Create({ style: { display: "none" }, children: [style, wstyle] });

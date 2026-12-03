@@ -3,13 +3,16 @@ import { WAjaxTools } from "./WAjaxTools.js";
 
 class EntityClass {
     constructor(props, Namespace) {
-        this.ApiMethods = {
+        this.Namespace = Namespace;
+    }
+    get ApiMethods () {
+        return {
             ApiRoute: window.origin + "/api/",
-            Get: "Api" + Namespace + "/get" + this.__proto__.constructor.name.replace("_ModelComponent", ""),
-            Find: "Api" + Namespace + "/find" + this.__proto__.constructor.name.replace("_ModelComponent", ""),
-            Set: "Api" + Namespace + "/save" + this.__proto__.constructor.name.replace("_ModelComponent", ""),
-            Update: "Api" + Namespace + "/update" + this.__proto__.constructor.name.replace("_ModelComponent", ""),
-            Delete: "Api" + Namespace + "/delete" + this.__proto__.constructor.name.replace("_ModelComponent", "")
+            Get: "Api" + this.Namespace + "/get" + this.__proto__.constructor.name.replace("_ModelComponent", ""),
+            Find: "Api" + this.Namespace + "/find" + this.__proto__.constructor.name.replace("_ModelComponent", ""),
+            Set: "Api" + this.Namespace + "/save" + this.__proto__.constructor.name.replace("_ModelComponent", ""),
+            Update: "Api" + this.Namespace + "/update" + this.__proto__.constructor.name.replace("_ModelComponent", ""),
+            Delete: "Api" + this.Namespace + "/delete" + this.__proto__.constructor.name.replace("_ModelComponent", "")
         }
     }
     /**@type {Array<FilterData>} */
@@ -34,6 +37,25 @@ class EntityClass {
             this.FilterData.push(...filters)
         }
         let Data = await this.GetData(this.ApiMethods.Get);
+        return Data;
+    }
+    WherePaginated = async (searchData, ...filters) => {
+        this.FilterData = this.FilterData ?? [];
+
+        if (filters.length > 0) {
+            this.FilterData.push(...filters);
+        }
+
+        const params = new URLSearchParams({
+            First: searchData.First,
+            Max: searchData.Max
+        });
+
+        let Data = await this.Post(
+            `${this.ApiMethods.Get}_Paginated?${params.toString()}`,
+            this.replacer(this)
+        );
+
         return Data;
     }
     /**
@@ -155,3 +177,19 @@ class EntityClass {
     isEditable;
 }
 export { EntityClass }
+
+export class SearchData {
+    /**
+    * @param {Partial<SearchData>} props 
+    */
+    constructor(props) {
+        Object.assign(this, props);
+    }
+    /**@type {Number} */ First = 0;
+    /**@type {Number} */ Max = 0;
+}
+
+export class SearchDataResponse {
+    /**@type {Number} */ Count = 0;
+    /**@type {Number} */ Page = 0;
+}

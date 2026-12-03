@@ -195,6 +195,8 @@ class WFilterOptions extends HTMLElement {
 		this.BuildFiltersAndSorts(sorts);
 		/**@type {EntityClass} */
 		const Model = this.EntityModel ?? this.ModelObject;
+		console.log(Model);
+
 		// @ts-ignore
 		if (Model.Get || this.Config.UseEntityMethods == false) {
 			if (this.Config.UseEntityMethods == false
@@ -204,13 +206,47 @@ class WFilterOptions extends HTMLElement {
 				return;
 			} else if (this.Config.UseEntityMethods == true) {
 				//const Dataset = await Model.Get();
-				const Dataset = await Model.Where(...this.DefaulFilters);
-				if (this.Config.FilterFunction != undefined) {
-					this.Config.FilterFunction(Dataset, this.IsDataFromFilter);
-					this.IsDataFromFilter = false;
+				let Dataset;
+				let SearchResponse = null;
+
+				if (this.Config.Pagination?.enabled &&
+					this.Config.Pagination?.mode === "server") {
+
+					const pageSize = this.Config.Pagination.pageSize ?? 10;
+
+					const page = this.Config.Pagination.currentPage ?? 1;
+
+					const Search = {
+						First: (page - 1) * pageSize,
+						Max: pageSize
+					};
+
+					const Response = await Model.WherePaginated(Search, ...this.DefaulFilters);
+
+					// Admite las propiedades de un DTO o una tupla serializada.
+					Dataset =
+						Response?.data ??
+						Response?.Data ??
+						Response?.item1 ??
+						Response?.Item1 ??
+						[];
+
+					SearchResponse = Response;
+
 				} else {
-					console.log(Dataset);
+					Dataset = await Model.Where(...this.DefaulFilters);
 				}
+
+				if (this.Config.FilterFunction != undefined) {
+					this.Config.FilterFunction(
+						Dataset,
+						this.IsDataFromFilter,
+						SearchResponse
+					);
+
+					this.IsDataFromFilter = false;
+				}
+
 				return;
 			}
 		}
@@ -528,6 +564,11 @@ class WFilterOptions extends HTMLElement {
 	OnChange() {
 		if (!this.UseManualControlForFiltering) {
 			this.IsDataFromFilter = true;
+
+			if (this.Config.Pagination?.mode === "server") {
+				this.Config.Pagination.currentPage = 1;
+			}
+
 			this.filterFunction(this.Sorts);
 		}
 	}
