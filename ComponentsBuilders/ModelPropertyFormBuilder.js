@@ -440,7 +440,8 @@ export class ModelPropertyFormBuilder {
 			} else if (ModelProperty.type?.toUpperCase() == "MULTISELECT") {
 				EditingObject[prop] = tableForm.selectedItems;
 			}
-			if (onChangeListener) {				
+			if (onChangeListener) {	
+				tableForm.EvalOperations();			
 				onChangeListener(undefined)
 			}
 		}
@@ -507,7 +508,7 @@ export class ModelPropertyFormBuilder {
 	* @returns {Promise<HTMLElement>}
 	*/
 	static async CreateFileInput(ModelProperty, EditingObject, prop, onChangeListener) {
-		const { FileComponent } = await import("../WComponents/FormComponents/FileComponent.js");
+		const { FileComponent } = await import("../WComponents/FormComponents/FileComponent.js?profile-file-refactor-20261024");
 		const { require, disabled } = await this.DefineRequireAndDisable(ModelProperty, EditingObject);
 		const { multiple, filesType } = this.DefineFileConfig(ModelProperty);
 		ModelProperty.require = require;

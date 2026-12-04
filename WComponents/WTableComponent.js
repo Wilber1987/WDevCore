@@ -9,14 +9,12 @@ import { WFilterOptions } from "./WFilterControls.js";
 import { LoadinModal } from "./LoadinModal.js";
 import { WArrayF } from "../WModules/WArrayF.js";
 import { WAjaxTools } from "../WModules/WAjaxTools.js";
-import { WTableStyle } from "./ComponentsStyles/WTableStyle.mjs";
+import { WTableStyle } from "./ComponentsStyles/WTableStyle.js";
 import { StylesControlsV2 } from "../StyleModules/WStyleComponents.js";
 import { DateTime } from "../WModules/Types/DateTime.js";
 import { WPrintExportToolBar } from "./WPrintExportToolBar.mjs";
 import { ModelPropertyFormBuilder } from "../ComponentsBuilders/ModelPropertyFormBuilder.js";
 import { WCard } from "./WCard.js";
-
-
 class WTableComponent extends HTMLElement {
 
     /**
@@ -34,7 +32,7 @@ class WTableComponent extends HTMLElement {
          */
         this.selectedItems = [];
         this.isSelectAll = false;
-        /**@type {Object.<string, ModelProperty>} */
+        /**@type {Object.<string, any>|undefined} */
         this.EntityModel = {};
         /**@type {Object.<string, ModelProperty>} */
         this.ModelObject = {};
@@ -61,18 +59,43 @@ class WTableComponent extends HTMLElement {
             ]
         });
         this.withFilter = false;
+        this.PaginationMode = "local";
+        this.CurrentPage = 1;
+        this.PageSize = 10;
+        this.TotalRecords = 0;
+        this.TotalPages = 1;
         this.InicializeConfig(this.Config);
     }
     /**
      * @param {{ Dataset?: any[] | undefined; selectedItems?: any[] | undefined; ModelObject?: any; UseEntityMethods?: boolean | undefined; FilterModelObject?: any; EntityModel?: any; ParentModel?: { [x: string]: any; } | undefined; ParentEntity?: { [x: string]: any; } | undefined; WSelectAddObject?: boolean | undefined; DarkMode?: boolean | undefined; paginate?: any; AddItemsFromApi?: boolean | undefined; AutoSave?: boolean | undefined; isActiveSorts?: boolean | undefined; isActiveMultiSorts?: boolean | undefined; SearchItemsFromApi?: import("../WModules/CommonModel.js").SearchItemsFromApi | undefined; TypeMoney?: any; maxElementByPage?: number | undefined; Options?: any; ImageUrlPath?: string | undefined; id?: string | undefined; SaveFunction?: Function | undefined; icon?: string | undefined; ValidateFunction?: Function | undefined; CustomStyle?: HTMLStyleElement | undefined; }} Config
      */
     InicializeConfig(Config) {
-        this.paginate = Config.paginate ?? true;
+        const pagination = Config.paginate ?? true;
+
+        this.paginate = pagination !== false;
+
+        this.PaginationMode =
+            typeof pagination === "object"
+                ? (pagination.mode ?? "local")
+                : "local";
+
+        this.PageSize =
+            typeof pagination === "object"
+                ? (pagination.pageSize ?? 10)
+                : (Config.maxElementByPage ?? 10);
+
+        this.CurrentPage = 1;
+        this.TotalRecords = this.Dataset?.length ?? 0;
+        this.TotalPages = Math.max(
+            1,
+            Math.ceil(this.TotalRecords / this.PageSize)
+        );
         this.TypeMoney = Config.TypeMoney;
         this.Config = Config ?? {};
         this.Config.isActiveSorts = this.Config.isActiveSorts ?? true;
         this.Config.isActiveMultiSorts = this.Config.isActiveMultiSorts ?? false;
-        this.Dataset = this.Config.Dataset;
+        // @ts-ignore
+        this.Dataset = Array.isArray(this.Dataset) && this.Dataset.length > 0 ? this.Dataset : this.Config.Dataset;
 
         /**@type {Array<OrderData>} */
         this.Sorts = [];
@@ -85,26 +108,37 @@ class WTableComponent extends HTMLElement {
             Display: Config.Options?.FilterDisplay ?? false,
             UseEntityMethods: this.Config.UseEntityMethods ?? this.Config.AddItemsFromApi ?? true, //TODO
             UseManualControlForFiltering: this.Config.Options?.UseManualControlForFiltering ?? false,
-            FilterFunction: (/** @type {any[] | undefined} */ DFilt) => {
+            Pagination: {
+                enabled: this.paginate,
+                mode: this.PaginationMode,
+                pageSize: this.PageSize
+            },
+            FilterFunction: (
+            /** @type {any[]} */ DFilt,
+            /** @type {boolean} */ IsFiltered,
+            /** @type {any} */ SearchResponse
+            ) => {
                 this.withFilter = true;
-                this.FilterDataset = DFilt;
-                this.Dataset = [];
-                if (this.Dataset.length == 0) {
-                    this.Dataset = [...this.Dataset, ...DFilt];
+
+                this.Dataset = DFilt ?? [];
+
+                if (this.PaginationMode === "server" && SearchResponse) {
+                    this.TotalRecords = SearchResponse.Count ?? 0;
+                    this.CurrentPage = SearchResponse.Page ?? 1;
+
+                    this.TotalPages = Math.max(
+                        1,
+                        Math.ceil(this.TotalRecords / this.PageSize)
+                    );
                 } else {
-                    const objSet = new Set(this.Dataset.map(item => JSON.stringify(item)));
-                    DFilt.forEach((/** @type {any} */ itemf) => {
-                        const itemfStr = JSON.stringify(itemf);
-                        if (!objSet.has(itemfStr)) {
-                            this.Dataset.push(itemf);
-                            objSet.add(itemfStr);
-                        } else {
-                            console.log("Item Existente");
-                        }
-                    });
+                    this.TotalRecords = this.Dataset.length;
+                    this.TotalPages = Math.max(
+                        1,
+                        Math.ceil(this.TotalRecords / this.PageSize)
+                    );
                 }
-                this.FilterOptions.Config.Dataset = this.Dataset;
-                this.DrawTable(DFilt);
+
+                this.DrawTable(this.Dataset);
             }
         });
 
@@ -158,6 +192,7 @@ class WTableComponent extends HTMLElement {
                 Add: true,
                 Edit: true,
                 Show: true,
+                Delete: true
             };
         }
         this.EntityModel = this.Config.EntityModel;
@@ -192,7 +227,7 @@ class WTableComponent extends HTMLElement {
         const loadinModal = new LoadinModal();
         this.shadowRoot?.append(loadinModal);
         const isWithtUrl = (this.Config?.Options?.UrlSearch != null || this.Config?.Options?.UrlSearch != undefined);
-        const isWithtModel = this.Config.ModelObject?.Get != undefined
+        const isWithtModel = this.Config.ModelObject?.Get != undefined || this.Config.EntityModel?.Get != undefined
         this.AddItemsFromApi = this.Config.AddItemsFromApi ?? (isWithtUrl || isWithtModel);
         let chargeWithFilter = false;
         if ((Dataset == undefined || Dataset == null) && this.AddItemsFromApi && !this.withFilter) {
@@ -200,6 +235,12 @@ class WTableComponent extends HTMLElement {
                 // @ts-ignore
                 Dataset = await WAjaxTools.PostRequest(this.Config?.Options?.UrlSearch);
                 this.Dataset = [...this.Dataset, ...Dataset];
+            } else if (
+                this.PaginationMode === "server" &&
+                isWithtModel
+            ) {
+                await this.FilterOptions.filterFunction(this.Sorts);
+                chargeWithFilter = true;
             } else if (this.Options?.Filter == true) {
                 await this.FilterOptions.filterFunction(this.Sorts);
                 chargeWithFilter = true;
@@ -213,11 +254,16 @@ class WTableComponent extends HTMLElement {
         loadinModal.close();
 
         if (!chargeWithFilter) {
-            this.Table.append(WRender.createElement(this.DrawTHead(Dataset?.length > 0 ? Dataset[0] : this.ModelObject)));
+            this.Table.append(this.DrawTHead(Dataset?.length > 0 ? Dataset[0] : this.ModelObject));
             await this.DrawTBody(Dataset);
             if (this.paginate == true) {
                 this.Tfooter.innerHTML = "";
-                this.DrawTFooter(Dataset).forEach(element => {
+
+                const footer = this.PaginationMode === "server"
+                    ? this.DrawServerTFooter()
+                    : this.DrawTFooter(Dataset);
+
+                footer.forEach(element => {
                     this.Tfooter.append(element);
                 });
             }
@@ -317,15 +363,23 @@ class WTableComponent extends HTMLElement {
         if (Dataset == undefined) {
             //Dataset = [{ Description: "No Data!!!" }];
         }
-        Dataset?.slice((this.ActualPage - 1) * this.maxElementByPage, this.ActualPage * this.maxElementByPage)
-            .forEach((element, DatasetIndex) => {
-                if (element == undefined) {
-                    return;
-                }
-                let tr = WRender.Create({ tagName: "tr" });
-                this.DrawTRow(tr, element, DatasetIndex);
-                tbody.append(tr);
-            });
+        const dataToRender =
+            this.PaginationMode === "server"
+                ? Dataset
+                : Dataset?.slice(
+                    (this.ActualPage - 1) * this.maxElementByPage,
+                    this.ActualPage * this.maxElementByPage
+                );
+
+        dataToRender?.forEach((element, DatasetIndex) => {
+            if (element == undefined) return;
+
+            let tr = WRender.Create({ tagName: "tr" });
+
+            this.DrawTRow(tr, element, DatasetIndex);
+
+            tbody.append(tr);
+        });
 
         if (tbody.children.length == 0) {
             tbody.append(WRender.Create({
@@ -333,17 +387,13 @@ class WTableComponent extends HTMLElement {
                 innerText: "No hay elementos que mostrar"
             }));
         }
-        this.shadowRoot?.append(WRender.createElement(this.MediaStyleResponsive()));
+        this.shadowRoot?.append(...this.MediaStyleResponsive());
         this.Table.append(tbody)
         return tbody;
     }
-    DrawTRow = async (/** @type {HTMLElement} */ tr, /** @type {any} */ element, /** @type {string | number} */ index) => {
+    DrawTRow = async (/** @type {HTMLElement} */ tr, /** @type {any} */ element, /** @type {number} */ index) => {
         tr.innerHTML = "";
-        for (const prop in this.ModelObject) {
-            if (this.IsDrawableRow(element, prop)) {
-                await this.EvalModelPrototype(this.ModelObject, prop, tr, element, index);
-            }
-        }
+        await this.EvalModel(element, tr, index);
         if (this.TrueOptions()) {
             const Options = WRender.Create({ tagName: "td", class: "tdAction" });
             this.SelectBTN(element, Options, index, tr);
@@ -370,7 +420,7 @@ class WTableComponent extends HTMLElement {
                     }))
                 });
             }
-            tr.append(WRender.createElement(Options));
+            tr.append(Options);
         }
     }
     SetOperationValues = (Model = this.Config.ModelObject, Dataset = this.Dataset) => {
@@ -387,6 +437,19 @@ class WTableComponent extends HTMLElement {
                 }
             }
         });
+    }
+
+    /**
+     * @param {{ [x: string]: any; }} element
+     * @param {HTMLElement | undefined} tr
+     * @param {number | undefined} index
+     */
+    async EvalModel(element, tr, index) {
+        for (const prop in this.ModelObject) {
+            if (this.IsDrawableRow(element, prop)) {
+                await this.EvalModelPrototype(this.ModelObject, prop, tr, element, index);
+            }
+        }
     }
 
     /**
@@ -470,6 +533,10 @@ class WTableComponent extends HTMLElement {
                 down.className = "sort-down sort-active";
             }
         }
+        if (this.PaginationMode === "server") {
+            this.CurrentPage = 1;
+            this.FilterOptions.Config.Pagination.currentPage = 1;
+        }
         await this.FilterOptions.filterFunction(this.Sorts);
         ev.target.disabled = false;
     }
@@ -501,11 +568,11 @@ class WTableComponent extends HTMLElement {
     }
 
     /**
-     * @param {{ [x: string]: { action: (arg0: any) => string | Node; }; } | undefined} Model
+     * @param {Object<string, any>} Model
      * @param {string} prop
      * @param {{ append: (arg0: HTMLElement) => void; }} tr
      * @param {{ [x: string]: any; }} element
-     * @param {string} index
+     * @param {number} index
      */
     async EvalModelPrototype(Model, prop, tr, element, index) {
         let value = element[prop] != null && element[prop] != undefined ? element[prop] : "";
@@ -607,7 +674,8 @@ class WTableComponent extends HTMLElement {
                     break;
                 case "MONEY":
                     if (modelProperty.IsEditableInGrid) {
-                        td.append(await ModelPropertyFormBuilder.CreateInput(modelProperty, element, prop, (ev) => { this.OnChangeAction(ev, element, prop, Model) }));
+                        td.append(await ModelPropertyFormBuilder.CreateInput(modelProperty, element, prop,
+                            (ev) => { this.OnChangeAction(ev, element, prop, Model) }));
                         td.classList.add("inputContainer")
                     } else {
                         td.append(WRender.Create({
@@ -656,19 +724,22 @@ class WTableComponent extends HTMLElement {
         /**
          * @type {HTMLInputElement}
          */
+        // @ts-ignore
         const targetControl = ev?.target
         /**
         * @type {HTMLInputElement}
         */
+        // @ts-ignore
         const currentTarget = ev?.currentTarget
 
         await ModelPropertyFormBuilder.OnChange(targetControl, currentTarget, ObjectF, prop, Model);
+        // @ts-ignore
         this.SaveAction(undefined, ObjectF)
     }
 
     DeleteBTN = async (/** @type {HTMLElement} */ Options, /** @type {{ [x: string]: any; } | undefined} */ element, /** @type {any} */ tr) => {
         if (this.Options?.Delete != undefined
-            && this.Options.Delete == true && element.isRemovable != false) {
+            && this.Options.Delete == true && element?.isRemovable != false) {
             Options.append(WRender.Create({
                 tagName: "button",
                 children: [{ tagName: 'img', class: "icon", src: WIcons["delete"] }],
@@ -687,8 +758,8 @@ class WTableComponent extends HTMLElement {
                             }
                             if (this.Options?.UrlDelete) {
                                 WAjaxTools.PostRequest(this.Options?.UrlDelete, element);
-                            } else if (element.Delete && this.Config.AutoSave) {
-                                element.Delete();
+                            } else if (element?.Delete && this.Config.AutoSave) {
+                                element?.Delete();
                             }
                             this.DrawTable();
                         } else { console.log("No Object"); }
@@ -702,6 +773,7 @@ class WTableComponent extends HTMLElement {
         if (!this.TypeMoney) {
             return "";
         }
+        // @ts-ignore
         return Money[this.TypeMoney];
     }
 
@@ -751,8 +823,8 @@ class WTableComponent extends HTMLElement {
     /**
      * @param {any} element
      * @param {HTMLElement} Options
-     * @param {string} index
-     * @param {{ querySelectorAll: (arg0: string) => any[]; }} tr
+     * @param {number} index
+     * @param {HTMLElement} tr
      */
     SelectBTN(element, Options, index, tr) {
         if ((this.Options?.Select != undefined && this.Options.Select == true)
@@ -799,7 +871,7 @@ class WTableComponent extends HTMLElement {
         }
     }
     /**
-     * @param {undefined} [element]
+     * @param {Object.<string, any>} [element]
      * @param {undefined} [tr]
      */
     async ModalCRUD(element, tr) {
@@ -824,7 +896,7 @@ class WTableComponent extends HTMLElement {
                 }
             }));
     }
-    SaveAction = async (/** @type {undefined} */ NewObject, /** @type {undefined} */ element) => {
+    SaveAction = async (/** @type { Object.<string, any>} */ NewObject, /** @type { Object.<string, any>|undefined} */ element) => {
         if (NewObject != undefined && element == undefined) {
             this.Dataset.push(NewObject);
             if (this.Options?.AddAction != undefined) {
@@ -833,14 +905,14 @@ class WTableComponent extends HTMLElement {
                     this.Dataset.splice(this.Dataset.indexOf(NewObject), 1);
                 }
             }
-            this.DrawTable();
+
         } else {
-            //this.DrawTRow(tr, element);
+            //this.DrawTRow(tr, element);            
             if (this.Options?.EditAction != undefined) {
                 this.Options.EditAction(element, this);
             }
-            this.DrawTable();
         }
+        this.DrawTable();
     }
     SearchFunction = async (/** @type {{ target: { value: string | number; }; }} */ ev) => {
         if (this.SearchItemsFromApi != undefined) {
@@ -861,10 +933,13 @@ class WTableComponent extends HTMLElement {
             const filterData = []
             for (const prop in this.ModelObject) {
                 if ((this.ModelObject[prop]?.type?.toUpperCase() == "TEXT")
+                    // @ts-ignore
                     && ev.target.value.replaceAll(" ", "") != "") {
                     // @ts-ignore
                     filterData.push({ PropName: prop, FilterType: "like", Values: [ev.target.value] })
+                    // @ts-ignore
                 } else if ((this.ModelObject[prop]?.type?.toUpperCase() == "NUMBER" && !isNaN(ev.target.value))
+                    // @ts-ignore
                     && ev.target.value.replaceAll(" ", "") != "") {
                     // @ts-ignore
                     filterData.push({ PropName: prop, FilterType: "=", Values: [ev.target.value] })
@@ -893,6 +968,24 @@ class WTableComponent extends HTMLElement {
             this.DrawTable(Dataset);
         }
     }
+    EvalOperations() {
+        for (const element of this.Dataset) {
+            for (const prop in this.ModelObject) {
+                const modelProperty = this.ModelObject[prop];
+                switch (this.ModelObject[prop]?.type?.toUpperCase()) {
+                    case "OPERATION":
+                        if (modelProperty?.action) {
+                            modelProperty?.action(element);
+                        }
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+    }
+
+    
     TrueOptions() {
 
         return this.Options?.MultiSelect == true ||
@@ -1011,34 +1104,118 @@ class WTableComponent extends HTMLElement {
         }));
         return tfooter;
     }
+    DrawServerTFooter() {
+        const tfooter = [];
+
+        const SelectPage = async (page) => {
+            console.log(page, this.TotalPages);
+            
+            if (page < 1 || page > this.TotalPages) return;
+
+            this.CurrentPage = page;
+            this.ActualPage = page;
+
+            this.FilterOptions.Config.Pagination.currentPage = page;
+
+            // Solicita los datos de la nueva página al servidor
+            await this.FilterOptions.filterFunction(this.Sorts);
+
+        };
+
+        const createButton = (text, page, disabled = false) => {
+            return WRender.Create({
+                tagName: "button",
+                innerText: text,
+                className: "pagBTN",
+                disabled,
+                onclick: () => SelectPage(page)
+            });
+        };
+
+        tfooter.push(
+            createButton("<<", 1, this.CurrentPage === 1),
+            createButton("<", this.CurrentPage - 1, this.CurrentPage === 1)
+        );
+
+        const numbers = WRender.Create({
+            className: "tfooterNumbers"
+        });
+
+        // Mostrar un máximo de 7 páginas alrededor de la actual
+        const start = Math.max(1, this.CurrentPage - 3);
+
+        const end = Math.min(
+            this.TotalPages,
+            start + 6
+        );
+
+        for (let page = start; page <= end; page++) {
+            numbers.append(WRender.Create({
+                tagName: "button",
+                innerText: page.toString(),
+                className: page === this.CurrentPage
+                    ? "paginateBTN paginateBTNActive"
+                    : "paginateBTN",
+                onclick: () => SelectPage(page)
+            }));
+        }
+
+        tfooter.push(numbers);
+
+        tfooter.push(
+            createButton(">", this.CurrentPage + 1, this.CurrentPage === this.TotalPages),
+            createButton(">>", this.TotalPages, this.CurrentPage === this.TotalPages)
+        );
+
+        tfooter.push(
+            WRender.Create({
+                tagName: "span",
+                innerText: `Total: ${this.TotalRecords} registros`
+            })
+        );
+
+        return tfooter;
+    }
+
     //#endregion fin tabla basica
     //#region ESTILOS-------------------------------------------------------------------------------------------
+    /** @returns {HTMLStyleElement[]} */
+
     MediaStyleResponsive() {
         const ClassList = [];
         let index = 1;
         for (const prop in this.ModelObject) {
-            const flag = WArrayF.checkDisplay([], prop);
-            if (flag) {
-                if (!prop.includes("Photo") &&
-                    !prop.includes("img") &&
-                    !prop.includes("image") &&
-                    !prop.includes("Image") &&
-                    !prop.includes("Pict") &&
-                    !prop.includes("_hidden")) {
-                    ClassList.push(new WCssClass(`td:nth-of-type(${index}):before`, {
-                        content: `"${prop}:"`,
-                        "margin-right": "10px"
-                    }))
-                }
-                index++;
+            const modelProperty = this.ModelObject[prop]
+            if (modelProperty != undefined &&
+                // @ts-ignore
+                modelProperty.__proto__ == Object.prototype &&
+                modelProperty.hidden != true &&
+                modelProperty.hiddenInTable != true &&
+                !prop.includes("img") &&
+                !prop.includes("image") &&
+                !prop.includes("Image") &&
+                !prop.includes("Pict") &&
+                !prop.includes("_hidden")) {
+                ClassList.push(css`
+                    @container (width <= 1000px) {
+                        .td_${prop} {
+                            display: flex;
+                            flex-direction: column;
+                            font-size: 0.8rem;
+                        }
+                        .td_${prop}::before {
+                            content: '${WOrtograficValidation.es(prop)}';
+                            font-weight: bold;
+                            text-transform: capitalize;
+                            font-size: 0.65rem;
+                            margin-right: 10px;
+                        }
+                    }    
+                ` )
             }
+            index++;
         }
-        return new WStyledRender({
-            MediaQuery: [{
-                condicion: "(max-width: 600px)",
-                ClassList: ClassList
-            }]
-        })
+        return ClassList
     }
     DrawLabel = () => {
         // @ts-ignore
