@@ -146,7 +146,7 @@ function html(strings, ...values) {
                 // Insertamos un marcador de posición para la función
                 let placeholder = ``;
                 // Expresión regular para detectar las combinaciones al final del string
-                const patron = /(onclick=['"]|ondragstart=['"]|ondragleave=['"]|ondragend=['"]|ondragover=['"]|ondragover=['"]|ondrop=['"]|ontransitionend=['"]|onload=['"]|onchange=['"]|onkeypress=['"]|onkeydown=['"]|onmouseenter=['"]|onmouseleave=['"])$/;
+                const patron = /(onclick=['"]|ondragstart=['"]|ondragleave=['"]|ondragend=['"]|ondragover=['"]|ondragover=['"]|ondrop=['"]|ontransitionend=['"]|onload=['"]|onchange=['"]|onkeypress=['"]|onkeydown=['"]|onmouseenter=['"]|onmouseleave=['"]|onfocus['"]|onfocus=['"])$/;
                 // Buscar la coincidencia al final del string
                 const coincidencia = accumulator.match(patron);
                 //console.log(accumulator);
@@ -154,7 +154,7 @@ function html(strings, ...values) {
                 if (coincidencia) {
                     // Almacenar el fragmento que se va a reemplazar en una constante
                     const fragmentoAReemplazar = coincidencia[0];
-                    const patronEvent = /(onclick|ondragstart|ondragleave|ondragend|ondragover|ondragover|ondrop|onload|ontransitionend|onchange|onkeypress|onkeydown|onmouseenter|onmouseleave)=['"]$/;
+                    const patronEvent = /(onclick|ondragstart|ondragleave|ondragend|ondragover|ondragover|ondrop|onload|ontransitionend|onchange|onkeypress|onkeydown|onmouseenter|onkeydown|onfocus|onmouseleave)=['"]$/;
                     const coincidenciaEvent = fragmentoAReemplazar.match(patronEvent);
                     // Almacenar solo la palabra (onclick, onload, onchange) en una constante
                     const event = coincidenciaEvent[1];

@@ -18,7 +18,7 @@ export class ZoomControl extends HTMLElement {
 		/** @type {number} */
 		this.minZoom = 0.5;
 		/** @type {number} */
-		this.maxZoom = 3;
+		this.maxZoom = 10;
 		/** @type {number} */
 		this.stepZoom = 0.1;
 		/** @type {HTMLElement[]} */
