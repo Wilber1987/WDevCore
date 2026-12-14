@@ -316,6 +316,63 @@ input[type=radio]:checked::before {
 .ELEMENT_DYSPLAY {
 	display: block;
 }
+.step-title {
+	margin: 10px 0;
+	color: var(--font-primary-color);
+	text-transform: capitalize;
+}
+.step-header {
+	display: flex;
+	gap: 10px;
+	overflow-x: auto;
+	padding: 5px 0;
+}
+.step-indicator {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 8px;
+	cursor: pointer;
+	font: inherit;
+	font-size: 12px;
+	background: none;
+	border: none;
+	border-bottom: 3px solid #999;
+	color: var(--font-secundary-color);
+}
+.step-indicator.active,
+.step-indicator.completed {
+	border-bottom-color: cornflowerblue;
+}
+.step-indicator.active {
+	font-weight: bold;
+	color: var(--font-primary-color);
+}
+.step-number {
+	flex-shrink: 0;
+	display: grid;
+	place-content: center;
+	width: 2.5rem;
+	height: 2.5rem;
+	border-radius: 50%;
+	background-color: #999;
+	color: #fff;
+	font-size: 2rem;
+}
+.step-indicator.active .step-number,
+.step-indicator.completed .step-number {
+	background-color: cornflowerblue;
+}
+.step-footer {
+	display: flex;
+	justify-content: space-between;
+	margin: 10px 0;
+}
+.step-next {
+	margin-left: auto;
+}
 @media (max-width: 800px) {
 	.divForm {
 		display: grid;
@@ -348,6 +405,9 @@ input[type=radio]:checked::before {
 	}
 	.divComplexForm {
 		grid-template-columns: calc(100% - 0px);
+	}
+	.step-indicator:not(.active) .step-name {
+		display: none;
 	}
    
 }`;

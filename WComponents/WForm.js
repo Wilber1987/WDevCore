@@ -11,6 +11,7 @@ import { WAjaxTools } from "../WModules/WAjaxTools.js";
 import { WArrayF } from "../WModules/WArrayF.js";
 import { WFormStyle } from './ComponentsStyles/WFormStyle.js';
 import { GroupComponent } from './FormComponents/GroupComponent.js';
+import { FormStepper } from './FormComponents/FormStepper.js';
 import { ModalMessage } from './ModalMessage.js';
 import { ModalVericateAction } from './ModalVericateAction.js';
 import { WAlertMessage } from "./WAlertMessage.js";
@@ -19,6 +20,7 @@ import { WAlertMessage } from "./WAlertMessage.js";
  * @typedef {Object} FormConfig 
 	* @property {Object.<string, any>} [EditObject] obejto que se esta editando en caso de ser null crea un objeto interno al que le agrega las propiedades
 	* @property {Array<{Name:string, WithAcordeon?: Boolean, Propertys:string[]}>} [Groups] arreglo de objetos que contienen el nombre del grupo y las propiedades que contiene esto es para separar las propiedades en contenedores separados
+	* @property {Boolean} [StepByStepMode] muestra los grupos como pasos y valida cada paso al avanzar (requiere Groups)
 	* @property {Object} [ParentModel] objejeto que contiene al objeto modelo del padre del que se esta editando
 	* @property {Object} [ParentEntity] objeto que contiene al objeto padre del que se esta editando
 	* @property {Array<{ name:string, action: (EditingObject:Object)=> {}}>} [UserActions] acciones personalizadas que se pueden agregar al formulario, estas se representan como botones adicionales
@@ -27,6 +29,7 @@ import { WAlertMessage } from "./WAlertMessage.js";
 	* @property {Boolean} [AutoSave] indica si el formulario se guarda automaticamente y debe hacer una peticion ajax a los metodos entity del modelo ejemplo Save o Update
 	* @property {Boolean} [WSelectAddObject] indica si el formulario permitira que un control wselect podra agregar un objeto nuevo
 	* @property {Boolean} [DataRequire]  indica si los datos son requeridos   
+	* @property {Boolean} [FullDetail]  indica si los detalles se mostraran   
 	* @property {String} [Title]  titulo del formulario
 	* @property {String} [StyleForm] - columnX1 | columnX3 | columnX3   
 	* @property {String} [DivColumns] - columnX1 | columnX3 | columnX3 
@@ -143,6 +146,14 @@ class WForm extends HTMLElement {
 	}
 	/**@type {Object.<string,any>} */
 	#OriginalObject = {};
+	/**@type {FormStepper | undefined} */
+	Stepper;
+	CurrentStep = 0;
+	/** @type {HTMLElement | undefined} */
+	BtnSave;
+	get IsStepByStep() {
+		return this.Config.StepByStepMode === true && (this.Config.Groups?.length ?? 0) > 0;
+	}
 	DrawComponent = async () => {
 		/**@type {Object.<string,any>} */
 		const Model = this.ModelObject;
@@ -153,6 +164,7 @@ class WForm extends HTMLElement {
 			this.OptionsActive = true;
 			this.DivFormOptions.appendChild(await this.SaveOptions(ObjectProxy));
 		}
+		this.UpdateSaveButton();
 	}
 	/**
 	 * @param { Object.<string, ModelProperty>} Model
@@ -357,11 +369,17 @@ class WForm extends HTMLElement {
 		//sino es asi le asigna el valor de un objeto existente
 		/**@type {Object.<string,ModelProperty>} */
 		const Model = this.ModelObject;
-		const Form = new GroupComponent({ Name: this.Config.Title ?? undefined });
+		const stepMode = this.IsStepByStep;
+		this.Stepper = undefined;
+		// en modo paso a paso el titulo va sobre los pasos y no dentro del contenedor general
+		const Form = new GroupComponent({ Name: stepMode ? undefined : this.Config.Title ?? undefined });
+		/** @type {Map<GroupComponent, string[]>} */
+		const DrawnPropertys = new Map();
 		const GroupsForm = [Form];
 		this.Config.Groups?.forEach(group => {
 			// Crear el contenedor principal del grupo
-			const groupContainer = new GroupComponent(group);
+			// el acordeon no aplica en modo paso a paso
+			const groupContainer = new GroupComponent(stepMode ? { ...group, WithAcordeon: false } : group);
 			// Agregar el grupo al arreglo GroupsForm
 			GroupsForm?.push(groupContainer);
 		});
@@ -403,6 +421,9 @@ class WForm extends HTMLElement {
 					if (Model[prop] != undefined) {
 						ControlLabel.innerHTML = Model[prop].label ?? WOrtograficValidation.es(prop) + (Model[prop].require == false ? "" : "*");
 						await this.CreateModelControl(Model, prop, ControlContainer, ObjectF, ControlLabel, onChangeEvent, DivForm);
+						if (!Model[prop].primary && Model[prop].hidden !== true) {
+							DrawnPropertys.set(DivForm, [...(DrawnPropertys.get(DivForm) ?? []), prop]);
+						}
 						//console.trace();
 						//console.log(DivForm.nodesList);
 						//ControlContainer.append(InputControl);
@@ -418,6 +439,55 @@ class WForm extends HTMLElement {
 				console.log(error);
 				throw "Error in create CrudForm";
 			}
+		}
+		if (stepMode) {
+			this.CreateSteps(GroupsForm, DrawnPropertys, ObjectF);
+		}
+	}
+
+	/**
+	 * @param {GroupComponent[]} GroupsForm el primero es el contenedor de propiedades sin grupo
+	 * @param {Map<GroupComponent, string[]>} DrawnPropertys
+	 * @param {Object.<string,any>} ObjectF
+	 */
+	CreateSteps(GroupsForm, DrawnPropertys, ObjectF) {
+		const [Ungrouped, ...Grouped] = GroupsForm;
+		const Steps = Grouped.map((Container, index) => ({
+			Name: this.Config.Groups?.[index].Name ?? `Paso ${index + 1}`,
+			Container,
+			Propertys: DrawnPropertys.get(Container) ?? []
+		}));
+		// las propiedades sin grupo forman un ultimo paso
+		Steps.push({ Name: "Otros datos", Container: Ungrouped, Propertys: DrawnPropertys.get(Ungrouped) ?? [] });
+		// los pasos sin campos visibles se omiten
+		Steps.filter(step => step.Propertys.length == 0).forEach(step => step.Container.style.display = "none");
+		const VisibleSteps = Steps.filter(step => step.Propertys.length > 0);
+		if (VisibleSteps.length == 0) {
+			return;
+		}
+		this.Stepper = new FormStepper(VisibleSteps, {
+			CurrentStep: this.CurrentStep,
+			ValidateStep: (Propertys, target) => this.Validate(target, Propertys),
+			GetObject: () => ObjectF,
+			OnStepChange: (index) => {
+				this.CurrentStep = index;
+				this.UpdateSaveButton();
+			}
+		});
+		this.DivForm.prepend(this.Stepper.Header);
+		if (this.Config.Title) {
+			const title = document.createElement("h2");
+			title.className = "step-title";
+			title.textContent = WOrtograficValidation.es(this.Config.Title);
+			this.DivForm.prepend(title);
+		}
+		this.DivForm.append(this.Stepper.Footer);
+	}
+
+	/** El boton GUARDAR solo se muestra en el ultimo paso */
+	UpdateSaveButton() {
+		if (this.BtnSave && this.IsStepByStep) {
+			this.BtnSave.style.display = this.Stepper && !this.Stepper.IsLastStep ? "none" : "";
 		}
 	}
 
@@ -549,6 +619,7 @@ class WForm extends HTMLElement {
 					this.Controls[prop] = await ModelPropertyFormBuilder.CreateTable(ModelProperty,
 						ObjectF, prop, this.Config?.ImageUrlPath ?? "", onchangeListener);
 				} else {
+					ModelProperty.fullDetail = this.Config.FullDetail;
 					this.Controls[prop] = await ModelPropertyFormBuilder.CreateWSelect(ModelProperty,
 						ObjectF, prop, onchangeListener);
 				}
@@ -629,6 +700,7 @@ class WForm extends HTMLElement {
 					}
 				}
 			});
+			this.BtnSave = InputSave;
 			DivOptions.append(InputSave);
 		}
 
@@ -666,6 +738,9 @@ class WForm extends HTMLElement {
 					return;
 				}
 			}
+			if (this.Stepper && !this.Stepper.ValidateAll(ObjectF)) {
+				return;
+			}
 			if (!this.Validate(ObjectF)) {
 				return;
 			}
@@ -688,10 +763,14 @@ class WForm extends HTMLElement {
 		}
 
 	}
-	Validate = (ObjectF = this.FormObject) => {
+	/**
+	 * @param {Object.<string,any>} [ObjectF]
+	 * @param {string[]} [Propertys] si se indica, solo se validan estas propiedades
+	 */
+	Validate = (ObjectF = this.FormObject, Propertys) => {
 		if (this.DataRequire == true) {
 			for (const prop in ObjectF) {
-				if (!this.ModelObject[prop]) {
+				if (!this.ModelObject[prop] || (Propertys && !Propertys.includes(prop))) {
 					continue;
 				}
 				let { isHidden, isDisabled } = this.EvalHiddenDisabled(this.ModelObject[prop], ObjectF);

@@ -342,7 +342,7 @@ export class ModelPropertyFormBuilder {
 	 * @param {boolean} multiple
 	 */
 	static async GetDatasetsAndSelectsItems(ModelProperty, EditingObject, prop, require, multiple) {
-		const isWTableControl = (ModelProperty.type?.toUpperCase() != "WSELECT" 
+		const isWTableControl = (ModelProperty.type?.toUpperCase() != "WSELECT"
 			&& ModelProperty.type?.toUpperCase() != "WRADIO"
 			&& ModelProperty.type?.toUpperCase() != "MULTISELECT") || ModelProperty.IsGridDisplay == true
 
@@ -367,8 +367,23 @@ export class ModelPropertyFormBuilder {
 			selectedItems.push(ModelProperty?.Dataset[0]);
 		} else if ((EditingObject[prop] != null || EditingObject[prop] != undefined)
 			&& !multiple) {
-			selectedItems.push(EditingObject[prop]);
+			if (ModelProperty.ModelObject) {
+				const primaryKey = Object.keys(ModelProperty.ModelObject).find(prop => ModelProperty.ModelObject[prop]?.primary == true)
+				if (primaryKey) {
+					const primaryVal = ModelProperty.Dataset?.find(data => data[primaryKey] == EditingObject[prop][primaryKey])
+					console.log(primaryVal);
+					if (primaryVal) {
+						EditingObject[prop] = primaryVal
+						selectedItems.push(primaryVal);
+					} else {
+						selectedItems.push(EditingObject[prop]);
+					}
+				} else {
+					selectedItems.push(EditingObject[prop]);
+				}
+			}
 		} else if (EditingObject[prop] != null || EditingObject[prop] != undefined) {
+
 			selectedItems.push(...EditingObject[prop]);
 		}
 		if (ModelProperty.type?.toUpperCase() == "WSELECT"
@@ -440,8 +455,8 @@ export class ModelPropertyFormBuilder {
 			} else if (ModelProperty.type?.toUpperCase() == "MULTISELECT") {
 				EditingObject[prop] = tableForm.selectedItems;
 			}
-			if (onChangeListener) {	
-				tableForm.EvalOperations();			
+			if (onChangeListener) {
+				tableForm.EvalOperations();
 				onChangeListener(undefined)
 			}
 		}
@@ -745,6 +760,7 @@ export class ModelPropertyFormBuilder {
 		if (val == null || val == undefined || Object.keys(val).length == 0) {
 			return ModelProperty.Dataset ?? [];
 		}
+
 		const Dataset = ModelProperty.Dataset?.map(item => {
 			/**@type {Object.<string, any>} */
 			const MapObject = {};
