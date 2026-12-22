@@ -45,6 +45,9 @@ function ModelFunction(EditingObject) {
 	* @property {String} [pattern]
 	* @property {any} [defaultValue]
 	* @property {String} [placeholder]
+	* @property {Boolean} [MultiFilterValues]
+	* @property {HTMLElement} [FilterControl] 
+	* @property {Boolean} [UseEntityMethods]
 	* @property {Boolean} [hiddenFilter]
 	* @property {Boolean} [isReadOnly]
 	* @property {Boolean} [fullDetail] - esto oculta el detalle del objeto en multiselect(por ahora)

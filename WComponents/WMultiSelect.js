@@ -10,7 +10,7 @@ import { WArrayF } from "../WModules/WArrayF.js";
 import { WToolTip } from "./FormComponents/WToolTip.js";
 
 /**
- * @typedef {Object.<string, any>} ConfigMS 
+ * @typedef {Object} ConfigMS 
  *  * @property {Array} Dataset
 	* @property {Array} [selectedItems]
 	* @property {Function} [action]

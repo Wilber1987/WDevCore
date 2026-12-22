@@ -701,6 +701,7 @@ class WFilterOptions extends HTMLElement {
 		const InputControl = new MultiSelect({
 			//MultiSelect: false,
 			Dataset: ModelProperty.Dataset,
+			MultiSelect: ModelProperty.MultiFilterValues,
 			IsFilterControl: true,
 			ModelObject: ModelProperty.ModelObject.__proto__ == Function.prototype ? ModelProperty.ModelObject() : ModelProperty.ModelObject,
 			id: prop,
@@ -708,9 +709,12 @@ class WFilterOptions extends HTMLElement {
 			clickAction: async () => {
 				ModelProperty.ModelObject = await WArrayF.ModelFromFunction(ModelProperty.ModelObject);
 				ModelProperty.EntityModel = await WArrayF.ModelFromFunction(ModelProperty.EntityModel);
+				if (ModelProperty.UseEntityMethods == false) {
+					return;
+				}
 				/**@type {EntityClass} */
 				const entity = ModelProperty.EntityModel ?? ModelProperty.ModelObject;
-				if (entity.Get) {
+				if (entity.Get && this.Dataset.length == 0) {
 					const newData = await entity.Get();
 					// Actualizamos el array por referencia
 					// @ts-ignore
@@ -720,11 +724,12 @@ class WFilterOptions extends HTMLElement {
 				}
 			}, action: (/** @type {any} */ element) => {
 				if (ModelProperty.action) {
-					ModelProperty.action(element);
+					ModelProperty.action(element, InputControl );
 				}
 				this.OnChange();
 			}
 		});
+		ModelProperty.FilterControl = InputControl;
 
 		return InputControl;
 	}

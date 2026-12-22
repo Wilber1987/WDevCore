@@ -130,7 +130,11 @@ class WTableComponent extends HTMLElement {
             ) => {
                 this.withFilter = true;
 
-                this.Dataset = DFilt ?? [];
+                if (this.AddItemsFromApi == false) {
+                    this.Dataset = this.Dataset ?? []
+                } else {
+                    this.Dataset = DFilt ?? [];
+                }                
 
                 if (this.PaginationMode === "server" && SearchResponse) {
                     this.TotalRecords = SearchResponse.Count ?? 0;
@@ -625,7 +629,10 @@ class WTableComponent extends HTMLElement {
             this.CurrentPage = 1;
             this.FilterOptions.Config.Pagination.currentPage = 1;
         }
-        await this.FilterOptions.filterFunction(this.Sorts);
+        if (this.Config?.Options?.AutoFilter != false) {
+            await this.FilterOptions?.filterFunction(this.Sorts);
+        }
+        
         ev.target.disabled = false;
     }
 
