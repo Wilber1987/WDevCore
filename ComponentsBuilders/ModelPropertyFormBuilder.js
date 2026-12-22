@@ -454,6 +454,8 @@ export class ModelPropertyFormBuilder {
 				EditingObject[prop] = tableForm.selectedItems[0].id ?? tableForm.selectedItems[0].id_ ?? tableForm.selectedItems[0];
 			} else if (ModelProperty.type?.toUpperCase() == "MULTISELECT") {
 				EditingObject[prop] = tableForm.selectedItems;
+			} else if (ModelProperty.type?.toUpperCase() == "MASTERDETAIL"){
+				EditingObject[prop] = tableForm.Dataset
 			}
 			if (onChangeListener) {
 				tableForm.EvalOperations();

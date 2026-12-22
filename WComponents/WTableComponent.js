@@ -16,7 +16,7 @@ import { WPrintExportToolBar } from "./WPrintExportToolBar.mjs";
 import { ModelPropertyFormBuilder } from "../ComponentsBuilders/ModelPropertyFormBuilder.js";
 import { WCard } from "./WCard.js";
 class WTableComponent extends HTMLElement {
-    
+
 
     /**
      * @param {TableConfig} Config 
@@ -31,7 +31,15 @@ class WTableComponent extends HTMLElement {
         /**
          * @type {any[]}
          */
-        this.selectedItems = [];
+        // this.selectedItems = [];
+
+        // En el constructor, antes de InicializeConfig:
+        this._selectedItems = [];
+        this._selectedItemsProxy = this.CreateSelectedItemsProxy([]);
+        this.selectedItems = this._selectedItemsProxy;
+
+
+
         this.isSelectAll = false;
         /**@type {Object.<string, any>|undefined} */
         this.EntityModel = {};
@@ -160,6 +168,88 @@ class WTableComponent extends HTMLElement {
         }
     }
 
+    /**
+ * Crea un Proxy que intercepta mutaciones (push, splice, pop, etc.)
+ * y reasignaciones internas del array.
+ * @param {any[]} initial
+ */
+    CreateSelectedItemsProxy(initial = []) {
+        const self = this;
+        const target = Array.isArray(initial) ? initial : [];
+
+        const handler = {
+            set(obj, prop, value) {
+                const prev = obj[prop];
+                const ok = Reflect.set(obj, prop, value);
+                // Solo notifica si realmente cambió (y no es 'length' duplicado por push)
+                if (prop !== 'length' && prev !== value) {
+                    self.OnSelectedItemsChange('set', prop, value);
+                }
+                return ok;
+            },
+            deleteProperty(obj, prop) {
+                const ok = Reflect.deleteProperty(obj, prop);
+                self.OnSelectedItemsChange('delete', prop, undefined);
+                return ok;
+            }
+        };
+
+        // Envolvemos también los métodos mutadores para notificar una sola vez
+        const mutators = ['push', 'pop', 'shift', 'unshift', 'splice', 'reverse', 'sort', 'fill'];
+        mutators.forEach(method => {
+            target[method] = function (...args) {
+                const result = Array.prototype[method].apply(this, args);
+                self.OnSelectedItemsChange(method, null, args);
+                return result;
+            };
+        });
+
+        return new Proxy(target, handler);
+    }
+    /**
+     * Getter/Setter de selectedItems.
+     * Captura reasignaciones completas: this.selectedItems = [...]
+     */
+    get selectedItems() {
+        return this._selectedItems;
+    }
+    set selectedItems(value) {
+        const prev = this._selectedItems;
+        // Si es un array plano, lo envolvemos en el Proxy para seguir detectando push/splice
+        this._selectedItems = Array.isArray(value)
+            ? this.CreateSelectedItemsProxy(value)
+            : value;
+
+        if (prev !== this._selectedItems) {
+            this.OnSelectedItemsChange('replace', null, value);
+        }
+    }
+
+    /**
+     * Punto único de notificación. Aquí haces lo que necesites:
+     * re-renderizar, emitir un CustomEvent, actualizar contador, etc.
+     * @param {string} operation  'replace' | 'set' | 'delete' | 'push' | 'splice' | ...
+     * @param {string|null} prop
+     * @param {any} payload
+     */
+    OnSelectedItemsChange(operation, prop, payload) {
+        const stack = new Error().stack; // <- aquí está el "quién"
+
+        this.dispatchEvent(new CustomEvent('selecteditemschange', {
+            detail: {
+                operation,
+                prop,
+                payload,
+                selectedItems: this.selectedItems,
+                stack // 👈 inclúyelo
+            },
+            bubbles: true,
+            composed: true
+        }));
+
+        //console.log('selectedItems cambiado:', operation);
+        //console.log('STACK:\n', stack);
+    }
     connectedCallback() {
         this.InicializeConfig(this.Config);
         this.Draw();
@@ -479,15 +569,11 @@ class WTableComponent extends HTMLElement {
      */
     SelectAll(ev) {
         if (ev.target.checked == true) {
-            this.selectedItems = [];
-            this.Dataset.forEach(element => {
-                this.selectedItems.push(element);
-            });
+            this.selectedItems = [...this.Dataset]; // una sola notificación 'replace'
         } else {
             this.selectedItems = [];
         }
         this.DrawTBody();
-
     }
 
     /**
@@ -987,7 +1073,7 @@ class WTableComponent extends HTMLElement {
         }
     }
 
-    
+
     TrueOptions() {
 
         return this.Options?.MultiSelect == true ||
@@ -1111,7 +1197,7 @@ class WTableComponent extends HTMLElement {
 
         const SelectPage = async (page) => {
             console.log(page, this.TotalPages);
-            
+
             if (page < 1 || page > this.TotalPages) return;
 
             this.CurrentPage = page;
@@ -1232,9 +1318,9 @@ class WTableComponent extends HTMLElement {
                 this.SelectedItemsContainer.querySelector(".selecteds").innerHTML = "";
             }
             const LabelM = new WCard(element, this.ModelObject, this.Config);
-            console.log(LabelM);
+            //console.log(LabelM);
             const selectedsContainer = this.SelectedItemsContainer.querySelector(".selecteds");
-            if (sum == 0) {
+            if (sum == 0 && this.Config.Options?.MultiSelect == false) {
                 selectedsContainer?.append(LabelM);
                 labelsWidth = labelsWidth + LabelM.offsetWidth;
                 add++;
@@ -1249,7 +1335,7 @@ class WTableComponent extends HTMLElement {
             //console.log(selectedsContainer.offsetWidth, labelsWidth);
 
         });
-        if (this.selectedItems.length - add > 0) {
+        if (this.selectedItems.length - add > 0 && this.Config.Options?.MultiSelect == false) {
             this.SelectedItemsContainer.querySelector(".selecteds")?.append(WRender.Create({
                 tagName: "label",
                 innerText: "+" + (this.selectedItems.length - add).toString()

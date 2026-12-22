@@ -78,6 +78,7 @@ class WForm extends HTMLElement {
 		this.ObjectProxy = this.ObjectProxy ?? undefined;
 		this.OptionsActive = false;
 		this.DrawComponent();
+		
 	}
 	/**
 	* @param {FormConfig} Config 
@@ -160,11 +161,13 @@ class WForm extends HTMLElement {
 		const ObjectProxy = this.CreateProxy(Model);
 		this.DivForm.innerHTML = ""; //AGREGA FORMULARIO CRUD A LA VISTA
 		await this.CrudForm(ObjectProxy);
+
 		if (this.Options == true && !this.OptionsActive) {
 			this.OptionsActive = true;
 			this.DivFormOptions.appendChild(await this.SaveOptions(ObjectProxy));
 		}
 		this.UpdateSaveButton();
+		this.loadEnd = true;
 	}
 	/**
 	 * @param { Object.<string, ModelProperty>} Model
@@ -305,6 +308,12 @@ class WForm extends HTMLElement {
 					//if (Model[prop].type?.toUpperCase() == "OPERATION") 					
 				}*/else {
 					if (this.Controls[prop] && this.Controls[prop] != null) {
+						if (Model[prop].action) {
+							if (!this.loadEnd) {
+								Model[prop].action(this.FormObject, this);
+							}
+							
+						}
 
 						// --- 1. Evaluar `require` (estático o dinámico)
 						let { isHidden, isDisabled } = this.EvalHiddenDisabled(modelProperty, target);
@@ -563,7 +572,7 @@ class WForm extends HTMLElement {
 	 */
 	isMethod(Model, prop) {
 		return Model[prop] != undefined && (
-		 Model[prop]?.__proto__ == Function.prototype
+			Model[prop]?.__proto__ == Function.prototype
 			|| Model[prop]?.__proto__.constructor.name == "AsyncFunction" || prop == "ApiMethods" || prop == "FilterData" || prop == "OrderData");
 	}
 	/**
