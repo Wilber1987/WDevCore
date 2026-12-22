@@ -9,7 +9,7 @@ import { css } from "../WModules/WStyledRender.js";
 import { MultiSelect } from "./WMultiSelect.js";
 import { WArrayF } from "../WModules/WArrayF.js";
 /**
- * @typedef {Object.<string, any>} FilterConfig 
+ * @typedef {Object} FilterConfig 
  *  * @property {Array} [Dataset]  
 	* @property {Function} FilterFunction
 	* @property {String} [DateRange]
@@ -79,6 +79,38 @@ class WFilterOptions extends HTMLElement {
 				//TODO HACER LO DEL SPAN
 			})
 		}
+	}
+
+	/**
+	 * @param {string[]} filters retorna true si todos los filters de paarmetros ya estan seleccionados en el control
+	 */
+	ValidateFilters(...filters) {
+		return filters.every(filter => {
+			const control = this.FilterControls.find(c => c.id == filter);
+			if (control == null) {
+				return false;
+			}
+			/**@type {String | undefined} */
+			const type = this.ModelObject[control.id]?.type?.toUpperCase();
+			switch (type) {
+				case "WSELECT": case "MULTISELECT":
+					return control.selectedItems?.length > 0;
+				case "DATE": case "FECHA": case "TIME":
+				case "NUMBER": case "MONEY": {
+					// Controles de rango: se consideran seleccionados si al menos un limite esta capturado
+					const inputs = control.querySelectorAll("input");
+					const first = inputs[0]?.value?.trim() || "";
+					const second = inputs[1]?.value?.trim() || "";
+					return first != "" || second != "";
+				}
+				default:
+					// Controles que no estan descritos en el modelo (MultiSelect) o entradas simples
+					if (control.selectedItems != undefined) {
+						return control.selectedItems.length > 0;
+					}
+					return control.value != null && control.value != undefined && control.value != "";
+			}
+		});
 	}
 	DrawFilter = () => {
 		this.FilterContainer.innerHTML = "";

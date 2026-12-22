@@ -16,6 +16,7 @@ import { WPrintExportToolBar } from "./WPrintExportToolBar.mjs";
 import { ModelPropertyFormBuilder } from "../ComponentsBuilders/ModelPropertyFormBuilder.js";
 import { WCard } from "./WCard.js";
 class WTableComponent extends HTMLElement {
+    
 
     /**
      * @param {TableConfig} Config 
@@ -108,6 +109,7 @@ class WTableComponent extends HTMLElement {
             Display: Config.Options?.FilterDisplay ?? false,
             UseEntityMethods: this.Config.UseEntityMethods ?? this.Config.AddItemsFromApi ?? true, //TODO
             UseManualControlForFiltering: this.Config.Options?.UseManualControlForFiltering ?? false,
+            AutoFilter: Config.Options?.AutoFilter ?? true,
             Pagination: {
                 enabled: this.paginate,
                 mode: this.PaginationMode,
@@ -1255,6 +1257,13 @@ class WTableComponent extends HTMLElement {
         }
         //console.log(this.SelectedItemsContainer, this.selectedItems);
 
+    }
+
+    /**
+     * @param {string[]} filters
+     */
+    ValidateFilters(...filters) {
+        return this.FilterOptions?.ValidateFilters(...filters);
     }
 
 
