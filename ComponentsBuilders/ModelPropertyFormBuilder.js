@@ -844,7 +844,7 @@ export class ModelPropertyFormBuilder {
 
 		if (currentTarget?.tagName?.toUpperCase().includes("W-CALENDAR-COMPONENT")) {
 			//TODO
-		} else if (["IMG", "IMAGE", "IMAGES", "FILE", "FILES"].includes(Model[prop].type.toUpperCase())) {
+		} else if (["IMG", "IMAGE", "IMAGES", "FILE", "FILES", "W-MULTI-SELECT"].includes(Model[prop].type.toUpperCase())) {
 			//TODO
 		} else if (targetControl?.type == "checkbox") {
 			ObjectF[prop] = targetControl?.checked;

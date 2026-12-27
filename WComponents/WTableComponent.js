@@ -134,7 +134,7 @@ class WTableComponent extends HTMLElement {
                     this.Dataset = this.Dataset ?? []
                 } else {
                     this.Dataset = DFilt ?? [];
-                }                
+                }
 
                 if (this.PaginationMode === "server" && SearchResponse) {
                     this.TotalRecords = SearchResponse.Count ?? 0;
@@ -632,7 +632,7 @@ class WTableComponent extends HTMLElement {
         if (this.Config?.Options?.AutoFilter != false) {
             await this.FilterOptions?.filterFunction(this.Sorts);
         }
-        
+
         ev.target.disabled = false;
     }
 
@@ -726,11 +726,17 @@ class WTableComponent extends HTMLElement {
                     tr.append(td);
                     break;
                 case "MODEL": case "WSELECT":
-                    tr.append(WRender.Create({
-                        tagName: "td", className: "cardTable", children: [
-                            new WCard(WArrayF.replacer(element[prop]), Model[prop].ModelObject, this.Config)
-                        ]
-                    }));
+                    if (modelProperty.IsEditableInGrid) {
+                        td.append(await ModelPropertyFormBuilder.CreateWSelect(modelProperty, element, prop, undefined) );
+                        td.classList.add("inputContainer")
+                        tr.append(td);
+                    } else {
+                        tr.append(WRender.Create({
+                            tagName: "td", className: "cardTable", children: [
+                                new WCard(WArrayF.replacer(element[prop]), Model[prop].ModelObject, this.Config)
+                            ]
+                        }));
+                    }
                     break;
                 case "CALENDAR":
                     const label = `${element[prop]?.map((/** @type {{ Fecha_Inicio: { toDateFormatEs: () => string; }; Fecha_Final: { toDateFormatEs: () => string; }; }} */ object) => {
