@@ -373,6 +373,11 @@ input[type=radio]:checked::before {
 .step-next {
 	margin-left: auto;
 }
+.control-action-container { 
+	display: grid;
+	grid-template-columns: repeat(2, 1fr)
+	
+}
 @media (max-width: 800px) {
 	.divForm {
 		display: grid;

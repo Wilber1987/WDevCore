@@ -41,7 +41,7 @@ function ModelFunction(EditingObject) {
 	* @property {String} [Currency] para los tipo "MONEY" puede ser cualquier string ejemplo: NIO, C$
 	* @property {String} [ForeignKeyColumn] nombre de la llave foranea que enlaza el ModelObject de esta propiedad con la propiedad padre
 	* @property {Array} [fileType]
-	* @property {{ name: string, action: (EditingObject, form, control, propertyName)=>{}}[]} [ControlAction] botones adicionales que se le agregan al control 
+	* @property {{ name: string, action: (EditingObject: any,propertyName: string, model: any, form: any)=> {}}[]} [ControlAction] botones adicionales que se le agregan al control 
 	* @property {String} [pattern]
 	* @property {any} [defaultValue]
 	* @property {String} [placeholder]

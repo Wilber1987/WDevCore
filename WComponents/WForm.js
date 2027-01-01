@@ -687,6 +687,20 @@ class WForm extends HTMLElement {
 		if (ModelProperty.hidden || ModelProperty.primary) {
 			ControlContainer.style.display = "none";
 		}
+		if (ModelProperty.ControlAction != undefined) {
+			const controlActionContainer = html`<div class="control-action-container"></div>`
+            ModelProperty.ControlAction.forEach(action => {
+                controlActionContainer.append(WRender.Create({
+                    tagName: "button",
+                    class: "Btn-Mini",                    
+                    innerText: action.name,
+                    onclick: async () => {
+                        action.action(ObjectF, prop, Model, this);
+                    }
+                }))
+            });
+			ControlContainer.append(controlActionContainer)
+        }
 		Form.Add(ControlContainer);
 	}
 

@@ -173,10 +173,10 @@ class WTableComponent extends HTMLElement {
     }
 
     /**
- * Crea un Proxy que intercepta mutaciones (push, splice, pop, etc.)
- * y reasignaciones internas del array.
- * @param {any[]} initial
- */
+     * Crea un Proxy que intercepta mutaciones (push, splice, pop, etc.)
+     * y reasignaciones internas del array.
+     * @param {any[]} initial
+     */
     CreateSelectedItemsProxy(initial = []) {
         const self = this;
         const target = Array.isArray(initial) ? initial : [];
@@ -255,7 +255,9 @@ class WTableComponent extends HTMLElement {
         //console.log('STACK:\n', stack);
     }
     connectedCallback() {
-        this.InicializeConfig(this.Config);
+        // InicializeConfig ya se ejecutó en el constructor
+        if (this._drawn) return;
+        this._drawn = true;
         this.Draw();
     }
     Draw = async () => {
@@ -727,7 +729,7 @@ class WTableComponent extends HTMLElement {
                     break;
                 case "MODEL": case "WSELECT":
                     if (modelProperty.IsEditableInGrid) {
-                        td.append(await ModelPropertyFormBuilder.CreateWSelect(modelProperty, element, prop, undefined) );
+                        td.append(await ModelPropertyFormBuilder.CreateWSelect(modelProperty, element, prop, undefined));
                         td.classList.add("inputContainer")
                         tr.append(td);
                     } else {
